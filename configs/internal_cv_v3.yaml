@@ -1,0 +1,35 @@
+schema_version: "1.0"
+experiment_id: "internal_cv_v3"
+protocol: "D-151"
+protocol_locked_at: "2026-11-13"
+protocol_reference: "PROJECT_KNOWLEDGE D-151: colour-stratified five-fold rotation over all internal images; replaces the session split of D-126 as main protocol"
+
+base_config: "configs/internal_main_experiment_v2.yaml"   # PatchCore/PaDiM parameters, ROI-v0.1, input size
+metadata: "data/manifests/internal_v2/metadata.csv"        # 252 images with label, sample_id, session, path
+registry: "data/metadata/INTERNAL_IMAGE_REGISTRY.xlsx"     # read-only: color_finish of OK images
+unknown_colour: "chua_ghi_mau"                             # samples that only have NG images
+
+folds:
+  k: 5
+  unit: "sample_id"
+  strata: "primary colour of the sample = most frequent color_finish among its OK images"
+  assignment: "samples by OK count desc, NG count desc, id; each sample to the fold with fewest samples of its colour, then fewest OK images, then fewest NG images, then lowest index"
+  roles: "run r: test fold r, calibration fold (r + 1) mod k, model folds = the other three"
+
+model_images: "OK images of the model folds (NG images of those samples are not used in that run)"
+calibration_images: "OK images of the calibration fold whose color_finish occurs among that run's model images; S06 excluded (auto exposure, D-096)"
+test_images: "every image of the test fold; flagged enrolled when its colour occurs among that run's model images (NG images take the colour of their sample)"
+threshold_rule: {quantile: 0.95, method: "nearest_rank"}
+
+variants:
+  A: "PatchCore, full frame, PatchCore image score"
+  B: "PatchCore, ROI, PatchCore image score"
+  C: "B + threshold"
+  D: "PatchCore, ROI, maximum of 3x3-smoothed map + threshold"
+  E: "PaDiM, ROI + threshold"
+seed: 42
+
+primary_endpoint: "D on enrolled test images: recall and FPR at the per-run threshold, pooled over the five runs"
+secondary: ["all test images", "image-AUROC/AUPRC of A, B, D, E", "B - A, D - C, D - E paired", "per colour", "per session"]
+confidence_interval: {method: "cluster_bootstrap_by_sample_id", resamples: 2000, level: 0.95, seed: 42}
+selection_policy: "No setting is chosen from test scores or labels. Test labels are read only after all runs have frozen their thresholds."

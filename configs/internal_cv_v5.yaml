@@ -1,0 +1,29 @@
+schema_version: "1.0"
+experiment_id: "internal_cv_v5"
+protocol: "D-158"
+protocol_locked_at: "2026-11-14"
+protocol_reference: "PROJECT_KNOWLEDGE D-158: v3 folds and roles with nested selection of input size, score aggregation and threshold mode inside each run, on images outside the test fold"
+nature: "The candidate list was informed by the exploration D-154/D-155 on these images; the choice among candidates is made per run without the test fold, so the pooled test numbers are not tuned on test labels."
+
+v3_config: "configs/internal_cv_v3.yaml"            # folds, roles, calibration rule, metadata, registry, seed, CI
+v3_run: "runs/internal_cv_v3/20261113-run01"        # folds must reproduce; D scores (256 x 256) are the paired reference
+
+model: {backbone: "wide_resnet50_2", layers: ["layer2", "layer3"], coreset_sampling_ratio: 0.10, num_neighbors: 9}
+candidates:
+  input_sizes: {R256: [256, 256], R512: [336, 512]}            # height x width of the ROI view
+  aggregations: ["max", "top10", "top30", "p99", "p95"]        # image score from the patch-score grid
+  threshold_modes: ["run"]                                     # one q95 threshold per run; per-colour thresholds dropped after D-157 (29/140 false alarms)
+  min_colour_images: 5
+  order: "input sizes, then aggregations, then modes, in the order listed; earlier = simpler"
+threshold_rule: {quantile: 0.95, method: "nearest_rank"}
+secondary_quantile: 0.90                                       # second operating point of the chosen setting (descriptive)
+
+inner_development:
+  ok: "calibration images of the run (OK, enrolled colour, not S06); thresholds are frozen on them"
+  ng: "NG images of the model and calibration folds whose colour is enrolled; their samples' OK images built the model or set the threshold, never the test fold"
+selection: "per run, the candidate with the highest inner recall at its frozen threshold(s); ties: higher inner AUROC (inner NG vs calibration OK), then the earlier candidate in the order"
+inner_false_alarm_estimate: "leave-one-sample-out on the calibration images: threshold frozen on the other samples, alerts counted on the held-out sample; reported per candidate, not used for selection"
+
+primary_endpoint: "enrolled test images, chosen setting per run: recall and FPR pooled over the five runs (cluster bootstrap CI)"
+secondary: ["per-run image-AUROC of the chosen setting", "pooled AUROC of the margin score - applied threshold", "same at quantile 0.90", "chosen setting per run (stability)", "every candidate applied to the test fold (descriptive only, shows the cost of selecting without test labels)", "per colour", "per session", "seconds per run"]
+selection_policy: "Test labels are read only after all runs have chosen their setting and frozen their thresholds."

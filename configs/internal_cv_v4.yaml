@@ -1,0 +1,28 @@
+schema_version: "1.0"
+experiment_id: "internal_cv_v4"
+protocol: "D-156"
+protocol_locked_at: "2026-11-14"
+protocol_reference: "PROJECT_KNOWLEDGE D-156: v3 folds and roles (D-151) with 336 x 512 input, 99th-percentile image score and per-colour thresholds, chosen from the exploration D-154/D-155"
+nature: "confirmatory in form only: the three changes were chosen from an exploration on these same 252 images, so the numbers remain optimistic until new data is captured"
+
+v3_config: "configs/internal_cv_v3.yaml"            # folds, roles, calibration rule, metadata, registry, seed, CI
+v3_run: "runs/internal_cv_v3/20261113-run01"        # folds must reproduce; D scores of this run are the paired reference
+exploration_run: "runs/internal_cv_v3/explore_20261113/R512"   # same model settings; D scores must reproduce
+
+model: {backbone: "wide_resnet50_2", layers: ["layer2", "layer3"], coreset_sampling_ratio: 0.10, num_neighbors: 9}
+input_size: [336, 512]                               # height x width, ROI-v0.1 resized (was 256 x 256 in v3)
+image_score:
+  P: "99th percentile (linear interpolation) of the patch-score grid at feature resolution (42 x 64 cells)"
+  D: "maximum of the 3x3-smoothed anomaly map, as v3 (secondary, same model)"
+  pred: "PatchCore image score (secondary)"
+threshold_rule:
+  quantile: 0.95
+  method: "nearest_rank"
+  run_threshold: "q95 of P over the run's calibration images (as v3)"
+  colour_threshold: "q95 of P over the calibration images of the test image's colour when that colour has at least min_colour_images calibration images; otherwise the run threshold"
+  min_colour_images: 5
+  note: "In the exploration the colour thresholds used about 112 out-of-fold OK images; here only the calibration fold (20 to 38 images) is available, so fewer colours qualify."
+
+primary_endpoint: "P with colour thresholds on enrolled test images: recall and FPR pooled over the five runs; image-AUROC of P"
+secondary: ["P with the run threshold only (ablation of colour thresholds)", "D and pred at 336 x 512", "paired AUROC P(v4) - D(v3 run01) and P - D (same model)", "per colour", "per session", "NG above the ideal in-run threshold at FPR 5/10/20% (descriptive)", "seconds per run"]
+selection_policy: "No setting is chosen from test scores or labels. Test labels are read only after all runs have frozen their thresholds."
