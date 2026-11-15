@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm tra bề mặt sơn (nguyên mẫu)</title>
+<style>
+  :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --bg:#f4f6f9; --card:#fff; --ok:#1d7a46; --review:#b26a00; --alert:#b3261e; --manual:#3b5b92; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 "Segoe UI", Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  main { max-width:1180px; margin:0 auto; padding:16px 20px 40px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  h2 { margin:0 0 10px; font-size:15px; }
+  form { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+  label { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+  input, select, button, textarea { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  button { cursor:pointer; background:#22324a; color:#fff; border-color:#22324a; }
+  button.secondary { background:#fff; color:var(--ink); border-color:var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .badge { display:inline-block; padding:5px 12px; border-radius:999px; color:#fff; font-weight:600; }
+  .ok { background:var(--ok); } .review { background:var(--review); } .alert { background:var(--alert); } .manual { background:var(--manual); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .grid2 figure { margin:0; } .grid2 img { width:100%; display:block; border:1px solid var(--line); border-radius:6px; }
+  figcaption { font-size:12px; color:var(--muted); margin-top:4px; }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 16px; margin:12px 0; }
+  .facts div { font-size:13px; } .facts b { display:block; font-size:12px; color:var(--muted); font-weight:500; }
+  .scale { position:relative; height:26px; margin:6px 0 20px; background:linear-gradient(90deg,#dfe8df,#f2e3c4 60%,#f1cfcb); border:1px solid var(--line); border-radius:6px; }
+  .scale i { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
+  .scale span { position:absolute; top:30px; font-size:11px; color:var(--muted); transform:translateX(-50%); white-space:nowrap; }
+  .scale em { position:absolute; top:3px; width:12px; height:18px; border-radius:3px; background:#111; transform:translateX(-50%); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; }
+  .wrap { overflow-x:auto; }
+  .note { color:var(--muted); font-size:13px; }
+  .error { color:var(--alert); }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kiểm tra bề mặt sơn — nguyên mẫu chạy tại chỗ</h1>
+  <p id="modelLine">Đang tải thông tin mô hình…</p>
+</header>
+<main>
+  <section>
+    <h2>1. Ảnh cần kiểm tra</h2>
+    <form id="form">
+      <label>Người kiểm tra<input id="operator" placeholder="Tên hoặc mã" required></label>
+      <label>Nhóm màu của chi tiết<select id="colour" required></select></label>
+      <label>Tệp ảnh (JPEG)<input id="file" type="file" accept="image/jpeg,image/png" required></label>
+      <button id="run" type="submit">Kiểm tra</button>
+    </form>
+    <p class="note" id="status">Hệ thống chỉ gợi ý; quyết định cuối cùng do người kiểm tra xác nhận. Nhóm màu chưa đăng ký không được kết luận tự động.</p>
+  </section>
+
+  <section id="result" hidden>
+    <h2>2. Kết quả</h2>
+    <p><span id="badge" class="badge"></span></p>
+    <div class="scale" id="scale"></div>
+    <div class="grid2">
+      <figure><img id="view" alt="Vùng kiểm tra của ảnh"><figcaption>Vùng kiểm tra (ROI) như mô hình nhìn thấy</figcaption></figure>
+      <figure><img id="overlay" alt="Bản đồ vùng nghi ngờ"><figcaption>Bản đồ vùng nghi ngờ; ô khác ảnh đạt nhiều nhất có viền trắng</figcaption></figure>
+    </div>
+    <div class="facts" id="facts"></div>
+    <h2>3. Xác nhận của người kiểm tra</h2>
+    <form id="confirm">
+      <label style="flex:1 1 280px">Ghi chú<input id="note" placeholder="Ví dụ: vết xước góc trái"></label>
+      <button type="button" data-verdict="OK">Xác nhận OK</button>
+      <button type="button" data-verdict="NG" class="secondary">Xác nhận NG</button>
+    </form>
+    <p class="note" id="confirmations"></p>
+  </section>
+
+  <section>
+    <h2>Nhật ký gần đây</h2>
+    <div class="wrap"><table><thead><tr><th>Thời điểm</th><th>Mã</th><th>Tệp</th><th>Nhóm màu</th><th>Điểm</th><th>Gợi ý</th><th>Xác nhận</th><th>Tổng (ms)</th></tr></thead><tbody id="log"></tbody></table></div>
+  </section>
+</main>
+<script>
+const COLOURS = { bac_mo:"bạc mờ", bac_ban_bong:"bạc bán bóng", bac_bong:"bạc bóng", xam_ban_bong:"xám bán bóng", xanh_la_mo:"xanh lá mờ",
+  xanh_la_nham:"xanh lá nhám", do_ban_bong:"đỏ bán bóng", nau_ban_bong:"nâu bán bóng", trang_bong:"trắng bóng", vang_mo:"vàng mờ",
+  vang_ban_bong:"vàng bán bóng", den_mo:"đen mờ", chua_ghi_mau:"khác / chưa rõ" };
+const $ = id => document.getElementById(id);
+let model = null, current = null;
+const fmt = (v, d = 1) => Number(v).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const api = async (path, options) => {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+};
+
+function showScale(r) {
+  const lo = Math.min(model.colour_scale[0], r.score), hi = Math.max(r.q95 * 1.6, r.score * 1.05);
+  const pos = v => (100 * (v - lo) / (hi - lo)).toFixed(1) + "%";
+  $("scale").innerHTML = `<i style="left:${pos(r.q90)}"></i><span style="left:${pos(r.q90)}">xem lại ${fmt(r.q90)}</span>` +
+    `<i style="left:${pos(r.q95)}"></i><span style="left:${pos(r.q95)};top:-18px">cảnh báo ${fmt(r.q95)}</span>` +
+    `<em style="left:${pos(r.score)}" title="điểm ${fmt(r.score)}"></em>`;
+}
+
+function show(r) {
+  current = r;
+  $("result").hidden = false;
+  $("badge").className = "badge " + r.decision;
+  $("badge").textContent = r.decision_label;
+  showScale(r);
+  $("view").src = "/files/" + r.view_file;
+  $("overlay").src = "/files/" + r.overlay_file;
+  const t = r.timings;
+  const facts = [["Điểm bất thường", fmt(r.score)], ["Ngưỡng xem lại / cảnh báo", `${fmt(r.q90)} / ${fmt(r.q95)}`],
+    ["Nhóm màu", (COLOURS[r.colour] || r.colour) + (r.registered ? " (đã đăng ký)" : " (chưa đăng ký)")],
+    ["Tệp", r.file_name || "—"], ["Mã lượt kiểm tra", r.id], ["Mã băm ảnh (SHA-256)", r.image_sha256.slice(0, 16) + "…"],
+    ["Mô hình", r.model_id], ["Người kiểm tra", r.operator || "—"],
+    ["Thời gian xử lý", `${fmt(t.server_total_with_log_ms ?? t.server_total_ms, 0)} ms (suy luận ${fmt(t.inference_ms, 0)} ms)`]];
+  $("facts").innerHTML = facts.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join("");
+  $("confirmations").textContent = r.confirmations.length
+    ? r.confirmations.map(c => `${c.verdict} — ${c.operator || "?"} — ${new Date(c.confirmed_at).toLocaleString("vi-VN")}${c.note ? " — " + c.note : ""}`).join(" · ")
+    : "Chưa có xác nhận.";
+  history.replaceState(null, "", "/?id=" + r.id);
+}
+
+async function loadLog() {
+  const rows = await api("/api/inspections?limit=20");
+  $("log").innerHTML = rows.map(r => `<tr><td>${new Date(r.created_at).toLocaleString("vi-VN")}</td><td><a href="/?id=${r.id}">${r.id}</a></td>` +
+    `<td>${r.file_name || "—"}</td><td>${COLOURS[r.colour] || r.colour}</td><td>${fmt(r.score)}</td><td>${r.decision_label}</td>` +
+    `<td>${r.confirmations.length ? r.confirmations[r.confirmations.length - 1].verdict : "—"}</td><td>${fmt(r.timings.server_total_ms, 0)}</td></tr>`).join("");
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  if (!file) return;
+  $("run").disabled = true;
+  $("status").className = "note";
+  $("status").textContent = "Đang chấm điểm…";
+  try {
+    const query = new URLSearchParams({ colour: $("colour").value, operator: $("operator").value, file_name: file.name, tag: "manual" });
+    show(await api("/api/inspect?" + query, { method: "POST", headers: { "Content-Type": file.type || "image/jpeg" }, body: file }));
+    $("status").textContent = "Xong. Hãy xem bản đồ và xác nhận.";
+    await loadLog();
+  } catch (error) {
+    $("status").className = "note error";
+    $("status").textContent = "Lỗi: " + error.message;
+  } finally {
+    $("run").disabled = false;
+  }
+});
+
+$("confirm").addEventListener("click", async event => {
+  const verdict = event.target.dataset.verdict;
+  if (!verdict || !current) return;
+  try {
+    await api(`/api/inspections/${current.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ verdict, operator: $("operator").value, note: $("note").value }) });
+    show(await api("/api/inspections/" + current.id));
+    await loadLog();
+  } catch (error) {
+    $("confirmations").textContent = "Lỗi: " + error.message;
+  }
+});
+
+(async () => {
+  model = await api("/api/model");
+  $("modelLine").textContent = `Mô hình ${model.model_id} · PatchCore ${model.input_size[0]} × ${model.input_size[1]} · chạy trên máy này (${model.device || "?"}), không gửi dữ liệu ra ngoài`;
+  const registered = new Set(model.registered_colours);
+  const codes = [...model.known_colours, model.unknown_colour];
+  $("colour").innerHTML = '<option value="">— chọn —</option>' + codes.map(c =>
+    `<option value="${c}">${COLOURS[c] || c}${registered.has(c) ? "" : " (chưa đăng ký)"}</option>`).join("");
+  const id = new URLSearchParams(location.search).get("id");
+  if (id) { try { show(await api("/api/inspections/" + id)); } catch (error) { $("status").textContent = "Lỗi: " + error.message; } }
+  await loadLog();
+})();
+</script>
+</body>
+</html>

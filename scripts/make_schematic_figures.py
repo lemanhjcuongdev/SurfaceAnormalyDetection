@@ -1,4 +1,4 @@
-"""Draw the two schematic figures of the paper: Figure 1 (inspection workflow) and Figure 2 (capture setup).
+"""Draw the schematic figures of the paper: inspection workflow, capture setup and deployment architecture.
 
 Both are diagrams, not photographs. Figure 2 uses the setup stated by the researcher on
 08/11/2026 (D-133): camera on a fixed stand about 20 cm above the surface (estimate),
@@ -21,6 +21,9 @@ FILL, EDGE, TEXT, GREY, TILT = "#edf3fa", "#2f557f", "#1f3550", "#8a8f96", "#b56
 plt.rcParams.update({"font.family": "Arial", "font.size": 9})
 
 FULL_FRAME_DIAGONAL_MM = math.hypot(36, 24)
+GATE_TEXT = "Cổng nhóm màu và\nhai ngưỡng q90, q95:\ngợi ý 4 trạng thái"
+SQLITE_TEXT = ("Nhật ký SQLite: mã băm SHA-256 của ảnh,\nmô hình, ngưỡng, điểm, gợi ý, thời gian\n"
+               "từng bước, xác nhận của người kiểm tra")
 
 
 def field_of_view_cm(distance_cm: float, equivalent_focal_mm: float = 69.0) -> tuple[float, float]:
@@ -142,13 +145,55 @@ def figure2(path: Path, distance_cm: float = 20.0) -> None:
     plt.close(fig)
 
 
+def figure_architecture(path: Path) -> None:
+    """Deployment architecture of the on-premise prototype (D-169): one local process, no outbound connection."""
+    fig, ax = plt.subplots(figsize=(7.2, 4.6))
+    ax.set_xlim(0, 15)
+    ax.set_ylim(0, 9.6)
+    ax.axis("off")
+    ax.add_patch(Rectangle((2.95, 0.95), 11.95, 7.45, fill=False, edgecolor=GREY, linewidth=1.1, linestyle="--"))
+    ax.text(3.1, 8.55, "Một máy tại chỗ (127.0.0.1), không gửi dữ liệu ra ngoài", fontsize=8.5, fontweight="bold", color=TEXT)
+
+    w, h = 2.6, 1.3
+    box(ax, 0.05, 6.55, w, h, "Ảnh JPEG từ\ncamera cố định\n/ điện thoại", size=7.5)
+    box(ax, 3.2, 6.55, w, h, "Giao diện web:\nchọn nhóm màu,\ntải ảnh", size=7.5)
+    box(ax, 6.2, 6.55, w, h, "API HTTP:\nnhận ảnh, kiểm tra\nnhóm màu", size=7.5)
+    box(ax, 9.2, 6.55, w, h, "Tiền xử lý: xoay\nEXIF, cắt ROI,\n336 × 512", size=7.5)
+    box(ax, 12.2, 6.55, w, h, "PatchCore: lưới\n42 × 64 ô, điểm =\nTB 30 ô cao nhất", size=7.5)
+    for x0, x1 in ((2.65, 3.2), (5.8, 6.2), (8.8, 9.2), (11.8, 12.2)):
+        arrow(ax, (x0, 7.2), (x1, 7.2))
+
+    box(ax, 12.2, 4.2, w, h, GATE_TEXT, size=7)
+    box(ax, 9.2, 4.2, w, h, "Bản đồ vùng\nnghi ngờ (ô cao\nnhất viền trắng)", size=7.5)
+    box(ax, 6.2, 4.2, w, h, "Kết quả trên giao\ndiện: điểm, ngưỡng,\nbản đồ, gợi ý", size=7.5)
+    box(ax, 3.2, 4.2, w, h, "Người kiểm tra\nxác nhận OK / NG\nvà ghi chú", size=7.5)
+    arrow(ax, (13.5, 6.55), (13.5, 5.5))
+    for x in (12.2, 9.2, 6.2):
+        arrow(ax, (x, 4.85), (x - 0.4, 4.85))
+
+    box(ax, 6.2, 1.55, 5.6, 1.45, SQLITE_TEXT, size=7)
+    box(ax, 12.2, 1.55, w, 1.45, "Thư mục ảnh\nkết quả (cục bộ)", size=7.5)
+    arrow(ax, (7.5, 4.2), (7.5, 3.0))
+    arrow(ax, (4.5, 4.2), (6.6, 3.0))
+    arrow(ax, (10.5, 4.2), (13.0, 3.0))
+
+    box(ax, 0.05, 1.55, w, 2.2, "Chuẩn bị ngoại\ntuyến: ngân hàng\nđặc trưng từ ảnh\nOK; ngưỡng từ ảnh\nOK hiệu chuẩn", style="--", size=7.5)
+    ax.text(0.05, 0.3, "Bốn trạng thái gợi ý: Đạt (điểm ≤ q90), Cần xem lại (q90 < điểm ≤ q95), Cảnh báo NG (điểm > q95), "
+            "Chuyển người kiểm tra (nhóm màu chưa đăng ký).\nQuyết định cuối cùng do người kiểm tra xác nhận.", fontsize=7.5, color=GREY)
+    fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--only", choices=["all", "architecture"], default="all")
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    figure1(args.out_dir / "hinh1_quy_trinh_kiem_tra.png")
-    figure2(args.out_dir / "hinh2_bo_tri_chup.png")
+    figure_architecture(args.out_dir / "hinh7_1_kien_truc.png")
+    if args.only == "all":
+        figure1(args.out_dir / "hinh1_quy_trinh_kiem_tra.png")
+        figure2(args.out_dir / "hinh2_bo_tri_chup.png")
     print("written to", args.out_dir)
 
 
