@@ -1,4 +1,4 @@
-"""Draw the schematic figures of the paper: inspection workflow, capture setup and deployment architecture.
+"""Draw the schematic figures of the paper: inspection workflow, capture setup, pipeline and deployment architecture.
 
 Both are diagrams, not photographs. Figure 2 uses the setup stated by the researcher on
 08/11/2026 (D-133): camera on a fixed stand about 20 cm above the surface (estimate),
@@ -53,13 +53,13 @@ def figure1(path: Path) -> None:
 
     ax.text(xs[2], 7.85, "Chuẩn bị ngoại tuyến (trước khi vận hành)", fontsize=8.5, fontweight="bold", color=TEXT)
     box(ax, xs[2], 6.35, w, 1.15, "Ảnh OK xây dựng\nmô hình", style="--")
-    box(ax, xs[3], 6.35, w, 1.15, "Ảnh OK hiệu chuẩn\n(vật mẫu riêng):\nngưỡng phân vị 95%", style="--", size=7.5)
+    box(ax, xs[3], 6.35, w, 1.15, "Ảnh OK hiệu chuẩn\n(vật mẫu riêng): hai\nngưỡng q90 và q95", style="--", size=7.5)
 
     ax.text(xs[0], 5.35, "Vận hành (đề xuất)", fontsize=8.5, fontweight="bold", color=TEXT)
     y, h = 3.75, 1.35
     texts = ["Sản phẩm sau\ncông đoạn sơn", "Chụp vùng bề mặt\n(camera cố định),\ncắt ROI",
-             "Mô hình: điểm\nbất thường và\nbản đồ nhiệt", "So với ngưỡng\nđã khóa: gợi ý\nOK hoặc NG",
-             "Người kiểm tra\nxem bản đồ nhiệt\nvà xác nhận"]
+             "Mô hình: điểm\nbất thường và\nbản đồ bất thường", "Cổng nhóm màu và\nhai ngưỡng: gợi ý\nbốn trạng thái",
+             "Người kiểm tra\nxem bản đồ và\nxác nhận"]
     for x, text in zip(xs, texts):
         box(ax, x, y, w, h, text)
     for a, b in zip(xs, xs[1:]):
@@ -71,7 +71,7 @@ def figure1(path: Path) -> None:
     box(ax, xs[3], 1.55, w, 1.25, "Lưu vết: ảnh, điểm,\ngợi ý và quyết định")
     arrow(ax, (xs[4] + w / 2, y), (xs[4] + w / 2, 2.8))
     arrow(ax, (xs[4] + 0.25, y), (xs[3] + w - 0.25, 2.8))
-    ax.text(xs[0], 0.55, "Ảnh NG và mặt nạ lỗi chỉ dùng để đánh giá, không dùng để xây dựng mô hình hay đặt ngưỡng.\n"
+    ax.text(xs[0], 0.55, "Ảnh NG không dùng để xây dựng mô hình hay đặt ngưỡng; ảnh NG ngoài phần kiểm tra chỉ dùng để chọn cấu hình.\n"
             "Sơ đồ là quy trình đề xuất; quy trình chất lượng tại xưởng chưa được khảo sát.", fontsize=7.5, color=GREY)
     fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -123,12 +123,12 @@ def figure2(path: Path, distance_cm: float = 20.0) -> None:
     bx.set_ylim(-1.5, 4.3)
     bx.set_aspect("equal")
     bx.axis("off")
-    fig.text(0.62, 0.97, "(b) Khung ảnh và ROI-v0.1", fontsize=9, fontweight="bold", color=TEXT, va="top")
+    fig.text(0.62, 0.97, "(b) Khung ảnh và ROI cố định", fontsize=9, fontweight="bold", color=TEXT, va="top")
     frame_w, frame_h = 3.0, 4.0
     roi_h = frame_h * roi_fraction
     bx.add_patch(Rectangle((0, 0), frame_w, frame_h, facecolor="#e4e6e9", edgecolor=TEXT, linewidth=1))
     bx.add_patch(Rectangle((0, frame_h - roi_h), frame_w, roi_h, facecolor=FILL, edgecolor=EDGE, linewidth=1.6))
-    bx.text(frame_w / 2, frame_h - roi_h / 2, "ROI-v0.1\nx = 0, y = 0\n3000 × 1957 px", ha="center", va="center",
+    bx.text(frame_w / 2, frame_h - roi_h / 2, "ROI cố định\nx = 0, y = 0\n3000 × 1957 px", ha="center", va="center",
             fontsize=8, color=TEXT)
     bx.text(frame_w / 2, (frame_h - roi_h) / 2, "Ngoài ROI\n(có bóng điện thoại)", ha="center", va="center",
             fontsize=7.5, color=GREY)
@@ -145,6 +145,51 @@ def figure2(path: Path, distance_cm: float = 20.0) -> None:
     plt.close(fig)
 
 
+def figure_pipeline(path: Path) -> None:
+    """Inspection pipeline (section 4): frozen backbone, memory bank, calibration and post-processing kept apart."""
+    fig, ax = plt.subplots(figsize=(7.4, 4.5))
+    ax.set_xlim(0, 15.2)
+    ax.set_ylim(0, 8.9)
+    ax.axis("off")
+    w, h = 2.7, 1.45
+    xs = [0.1, 3.2, 6.3, 9.4, 12.4]
+
+    ax.text(0.1, 8.5, "Chuẩn bị ngoại tuyến của mỗi lượt (chỉ ảnh OK, không có ảnh của phần kiểm tra)", fontsize=8.3, fontweight="bold", color=TEXT)
+    yA = 6.75
+    top = ["Ảnh OK xây dựng\nmô hình (ba phần),\ncắt cùng ROI", "Mạng đặc trưng\nđóng băng: Wide\nResNet50-2, layer2\nvà layer3",
+           "Ngân hàng đặc\ntrưng, lấy mẫu\ncoreset 10%", "Ảnh OK hiệu chuẩn\nthuộc nhóm màu\nđã đăng ký", "Ngưỡng của lượt:\nphân vị 95% và\n90% (q95, q90)"]
+    for x, text in zip(xs, top):
+        box(ax, x, yA, w, h, text, style="--", size=7.3)
+    for i in (0, 1, 3):
+        arrow(ax, (xs[i] + w, yA + h / 2), (xs[i + 1], yA + h / 2), style="--")
+
+    ax.text(0.1, 5.75, "Kiểm tra một ảnh", fontsize=8.3, fontweight="bold", color=TEXT)
+    yB = 4.15
+    mid = ["Ảnh và siêu dữ\nliệu (nhóm màu,\nphiên chụp)", "Xoay EXIF, cắt ROI\ncố định, đổi kích\nthước 256 × 256\nhoặc 336 × 512",
+           "Láng giềng gần\nnhất trong ngân\nhàng đặc trưng:\nlưới điểm ô", "Gộp điểm mức ảnh:\nô lớn nhất, trung\nbình ô cao nhất,\nphân vị", "Cổng nhóm màu,\nso điểm với hai\nngưỡng của lượt"]
+    for x, text in zip(xs, mid):
+        box(ax, x, yB, w, h, text, size=7.3)
+    for x0, x1 in zip(xs, xs[1:]):
+        arrow(ax, (x0 + w, yB + h / 2), (x1, yB + h / 2))
+    arrow(ax, (xs[2] + w / 2, yA), (xs[2] + w / 2, yB + h), style="--")
+    arrow(ax, (xs[4] + w / 2, yA), (xs[4] + w / 2, yB + h), style="--")
+
+    ax.text(0.1, 3.15, "Kết quả", fontsize=8.3, fontweight="bold", color=TEXT)
+    yC = 1.55
+    bottom = {4: "Gợi ý: đạt, cần xem\nlại, cảnh báo NG,\nchuyển người\nkiểm tra", 3: "Bản đồ lưới ô phủ\nảnh, ô điểm cao\nnhất đánh dấu", 2: "Người kiểm tra\nxác nhận OK hoặc\nNG, ghi chú",
+              1: "Nhật ký cục bộ:\nmã băm, ngưỡng,\nđiểm, quyết định"}
+    for i, text in bottom.items():
+        box(ax, xs[i], yC, w, h, text, size=7.3)
+    arrow(ax, (xs[4] + w / 2, yB), (xs[4] + w / 2, yC + h))
+    for i in (4, 3, 2):
+        arrow(ax, (xs[i], yC + h / 2), (xs[i - 1] + w, yC + h / 2))
+
+    ax.text(0.1, 0.35, "Nét liền: luồng xử lý một ảnh. Nét đứt: chuẩn bị ngoại tuyến. Ảnh NG ngoài phần kiểm tra chỉ dùng để chọn\n"
+            "kích thước đầu vào và cách gộp điểm trong mỗi lượt, không dùng để dựng mô hình hay đặt ngưỡng.", fontsize=7.2, color=GREY)
+    fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def figure_architecture(path: Path) -> None:
     """Deployment architecture of the on-premise prototype (D-169): one local process, no outbound connection."""
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
@@ -155,11 +200,11 @@ def figure_architecture(path: Path) -> None:
     ax.text(3.1, 8.55, "Một máy tại chỗ (127.0.0.1), không gửi dữ liệu ra ngoài", fontsize=8.5, fontweight="bold", color=TEXT)
 
     w, h = 2.6, 1.3
-    box(ax, 0.05, 6.55, w, h, "Ảnh JPEG từ\ncamera cố định\n/ điện thoại", size=7.5)
+    box(ax, 0.05, 6.55, w, h, "Ảnh JPEG: tệp ảnh\nhoặc camera trực\ntiếp (cố định)", size=7.5)
     box(ax, 3.2, 6.55, w, h, "Giao diện web:\nchọn nhóm màu,\ntải ảnh", size=7.5)
     box(ax, 6.2, 6.55, w, h, "API HTTP:\nnhận ảnh, kiểm tra\nnhóm màu", size=7.5)
     box(ax, 9.2, 6.55, w, h, "Tiền xử lý: xoay\nEXIF, cắt ROI,\n336 × 512", size=7.5)
-    box(ax, 12.2, 6.55, w, h, "PatchCore: lưới\n42 × 64 ô, điểm =\nTB 30 ô cao nhất", size=7.5)
+    box(ax, 12.2, 6.55, w, h, "PatchCore: lưới\n42 × 64 ô, điểm =\nphân vị 99", size=7.5)
     for x0, x1 in ((2.65, 3.2), (5.8, 6.2), (8.8, 9.2), (11.8, 12.2)):
         arrow(ax, (x0, 7.2), (x1, 7.2))
 
@@ -192,6 +237,7 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     figure_architecture(args.out_dir / "hinh7_1_kien_truc.png")
     if args.only == "all":
+        figure_pipeline(args.out_dir / "hinh4_1_quy_trinh.png")
         figure1(args.out_dir / "hinh1_quy_trinh_kiem_tra.png")
         figure2(args.out_dir / "hinh2_bo_tri_chup.png")
     print("written to", args.out_dir)

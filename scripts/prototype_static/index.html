@@ -7,6 +7,7 @@
 <style>
   :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --bg:#f4f6f9; --card:#fff; --ok:#1d7a46; --review:#b26a00; --alert:#b3261e; --manual:#3b5b92; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font:15px/1.45 "Segoe UI", Arial, sans-serif; color:var(--ink); background:var(--bg); }
   header { padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
   header h1 { margin:0; font-size:18px; }
@@ -37,6 +38,15 @@
   .wrap { overflow-x:auto; }
   .note { color:var(--muted); font-size:13px; }
   .error { color:var(--alert); }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tabs button { background:#fff; color:var(--ink); border-color:var(--line); }
+  .tabs button.on { background:#22324a; color:#fff; border-color:#22324a; }
+  .stage { position:relative; max-width:720px; margin-top:12px; background:#111; border-radius:6px; overflow:hidden; }
+  .stage video { width:100%; display:block; }
+  .stage .roi { position:absolute; border:2px solid #fff; box-shadow:0 0 0 2000px rgba(0,0,0,.45); pointer-events:none; }
+  .stage .state { position:absolute; left:8px; top:8px; padding:3px 9px; border-radius:999px; background:rgba(0,0,0,.65); color:#fff; font-size:12px; }
+  label.check { display:flex; grid-auto-flow:column; align-items:center; gap:6px; color:var(--ink); }
+  label.check input { padding:0; }
   @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -48,12 +58,24 @@
 <main>
   <section>
     <h2>1. Ảnh cần kiểm tra</h2>
+    <div class="tabs"><button type="button" id="tabCamera" class="on">Camera trực tiếp</button><button type="button" id="tabFile">Tệp ảnh</button></div>
     <form id="form">
       <label>Người kiểm tra<input id="operator" placeholder="Tên hoặc mã" required></label>
       <label>Nhóm màu của chi tiết<select id="colour" required></select></label>
-      <label>Tệp ảnh (JPEG)<input id="file" type="file" accept="image/jpeg,image/png" required></label>
-      <button id="run" type="submit">Kiểm tra</button>
+      <label id="fileField" hidden>Tệp ảnh (JPEG)<input id="file" type="file" accept="image/jpeg,image/png"></label>
+      <button id="run" type="submit" hidden>Kiểm tra</button>
     </form>
+    <div id="cameraPanel">
+      <form id="cameraForm" style="margin-top:12px">
+        <label>Camera<select id="device"><option value="">mặc định</option></select></label>
+        <button type="button" id="camStart">Bật camera</button>
+        <button type="button" id="camShot" class="secondary" disabled>Kiểm tra ngay</button>
+        <button type="button" id="camBackground" class="secondary" disabled>Ghi nền trống</button>
+        <label class="check"><input type="checkbox" id="camAuto" checked>Tự kiểm tra khi vật mẫu đứng yên</label>
+      </form>
+      <div class="stage" id="stage" hidden><video id="video" autoplay playsinline muted></video><div class="roi" id="roiBox"></div><div class="state" id="camState">—</div></div>
+      <p class="note">Cố định camera, đưa bề mặt cần kiểm tra vào khung trắng và giữ yên; hệ thống tự chụp phần trong khung và chấm điểm. Bấm “Ghi nền trống” khi chưa có vật mẫu để hệ thống bỏ qua khung hình trống. Mô hình hiện tại được dựng từ ảnh chụp bằng điện thoại ở thiết lập khảo sát; với camera khác, điểm và ngưỡng chưa được hiệu chuẩn.</p>
+    </div>
     <p class="note" id="status">Hệ thống chỉ gợi ý; quyết định cuối cùng do người kiểm tra xác nhận. Nhóm màu chưa đăng ký không được kết luận tự động.</p>
   </section>
 
@@ -113,14 +135,13 @@ function show(r) {
   const t = r.timings;
   const facts = [["Điểm bất thường", fmt(r.score)], ["Ngưỡng xem lại / cảnh báo", `${fmt(r.q90)} / ${fmt(r.q95)}`],
     ["Nhóm màu", (COLOURS[r.colour] || r.colour) + (r.registered ? " (đã đăng ký)" : " (chưa đăng ký)")],
-    ["Tệp", r.file_name || "—"], ["Mã lượt kiểm tra", r.id], ["Mã băm ảnh (SHA-256)", r.image_sha256.slice(0, 16) + "…"],
+    ["Nguồn ảnh", (r.tag === "camera" ? "camera trực tiếp · " : "tệp · ") + (r.file_name || "—")], ["Mã lượt kiểm tra", r.id], ["Mã băm ảnh (SHA-256)", r.image_sha256.slice(0, 16) + "…"],
     ["Mô hình", r.model_id], ["Người kiểm tra", r.operator || "—"],
     ["Thời gian xử lý", `${fmt(t.server_total_with_log_ms ?? t.server_total_ms, 0)} ms (suy luận ${fmt(t.inference_ms, 0)} ms)`]];
   $("facts").innerHTML = facts.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join("");
   $("confirmations").textContent = r.confirmations.length
     ? r.confirmations.map(c => `${c.verdict} — ${c.operator || "?"} — ${new Date(c.confirmed_at).toLocaleString("vi-VN")}${c.note ? " — " + c.note : ""}`).join(" · ")
     : "Chưa có xác nhận.";
-  history.replaceState(null, "", "/?id=" + r.id);
 }
 
 async function loadLog() {
@@ -130,25 +151,129 @@ async function loadLog() {
     `<td>${r.confirmations.length ? r.confirmations[r.confirmations.length - 1].verdict : "—"}</td><td>${fmt(r.timings.server_total_ms, 0)}</td></tr>`).join("");
 }
 
-$("form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const file = $("file").files[0];
-  if (!file) return;
+let busy = false;
+async function inspect(body, name, tag) {
+  if (busy) return false;
+  if (!$("colour").value) { $("status").className = "note error"; $("status").textContent = "Hãy chọn nhóm màu của chi tiết trước."; return false; }
+  busy = true;
   $("run").disabled = true;
   $("status").className = "note";
   $("status").textContent = "Đang chấm điểm…";
   try {
-    const query = new URLSearchParams({ colour: $("colour").value, operator: $("operator").value, file_name: file.name, tag: "manual" });
-    show(await api("/api/inspect?" + query, { method: "POST", headers: { "Content-Type": file.type || "image/jpeg" }, body: file }));
+    const query = new URLSearchParams({ colour: $("colour").value, operator: $("operator").value, file_name: name, tag });
+    show(await api("/api/inspect?" + query, { method: "POST", headers: { "Content-Type": body.type || "image/jpeg" }, body }));
     $("status").textContent = "Xong. Hãy xem bản đồ và xác nhận.";
     await loadLog();
+    return true;
   } catch (error) {
     $("status").className = "note error";
     $("status").textContent = "Lỗi: " + error.message;
+    return false;
   } finally {
+    busy = false;
     $("run").disabled = false;
   }
+}
+
+$("form").addEventListener("submit", event => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  if (file) inspect(file, file.name, "manual");
 });
+
+// ---------------------------------------------------------------- live camera
+// The frame inside the white box has the aspect of the model's ROI; only that part is sent, so the
+// service scores it exactly like the ROI of an uploaded photo. A capture is triggered when the scene
+// has stopped moving, differs from the last inspected scene and is not the recorded empty background.
+const CAM = { tick: 200, small: [48, 32], still: 2.5, stillTicks: 5, changed: 8.0 };
+let stream = null, timer = null, previous = null, lastInspected = null, background = null, stillCount = 0;
+const small = document.createElement("canvas");
+small.width = CAM.small[0]; small.height = CAM.small[1];
+
+function roiRect() {            // largest centred rectangle of the ROI aspect inside the video frame
+  const v = $("video"), aspect = model.roi[2] / model.roi[3];
+  let w = v.videoWidth, h = Math.round(w / aspect);
+  if (h > v.videoHeight) { h = v.videoHeight; w = Math.round(h * aspect); }
+  return { x: Math.round((v.videoWidth - w) / 2), y: Math.round((v.videoHeight - h) / 2), w, h };
+}
+function placeRoiBox() {
+  const v = $("video"), r = roiRect(), box = $("roiBox").style;
+  box.left = 100 * r.x / v.videoWidth + "%"; box.top = 100 * r.y / v.videoHeight + "%";
+  box.width = 100 * r.w / v.videoWidth + "%"; box.height = 100 * r.h / v.videoHeight + "%";
+}
+function signature() {          // small grey copy of the ROI region
+  const r = roiRect(), ctx = small.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage($("video"), r.x, r.y, r.w, r.h, 0, 0, small.width, small.height);
+  const data = ctx.getImageData(0, 0, small.width, small.height).data, out = new Float32Array(small.width * small.height);
+  for (let i = 0; i < out.length; i++) out[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2];
+  return out;
+}
+const distance = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+
+async function capture(tag) {
+  const r = roiRect(), canvas = document.createElement("canvas");
+  canvas.width = r.w; canvas.height = r.h;
+  canvas.getContext("2d").drawImage($("video"), r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.95));
+  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  return inspect(blob, `camera-${stamp}.jpg`, tag);
+}
+
+async function onTick() {
+  if (!stream || $("video").videoWidth === 0) return;
+  const now = signature();
+  const motion = previous ? distance(now, previous) : 255;
+  previous = now;
+  stillCount = motion < CAM.still ? stillCount + 1 : 0;
+  let state = "Đang chuyển động…";
+  if (stillCount >= CAM.stillTicks) {
+    if (background && distance(now, background) < CAM.changed) state = "Khung trống — chờ vật mẫu";
+    else if (lastInspected && distance(now, lastInspected) < CAM.changed) state = "Đã kiểm tra — chờ vật mẫu tiếp theo";
+    else if (!$("camAuto").checked) state = "Đứng yên — bấm “Kiểm tra ngay”";
+    else if (!busy) { state = "Đang kiểm tra…"; lastInspected = now; capture("camera"); }
+  }
+  $("camState").textContent = state;
+}
+
+async function startCamera() {
+  stopCamera();
+  const id = $("device").value;
+  const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(id ? { deviceId: { exact: id } } : { facingMode: "environment" }) };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  } catch (error) {
+    $("status").className = "note error"; $("status").textContent = "Không mở được camera: " + error.message; return;
+  }
+  $("video").srcObject = stream;
+  await $("video").play();
+  $("stage").hidden = false;
+  placeRoiBox();
+  for (const b of ["camShot", "camBackground"]) $(b).disabled = false;
+  $("camStart").textContent = "Tắt camera";
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  $("device").innerHTML = '<option value="">mặc định</option>' + devices.map((d, n) =>
+    `<option value="${d.deviceId}"${d.deviceId === id ? " selected" : ""}>${d.label || "Camera " + (n + 1)}</option>`).join("");
+  previous = lastInspected = null; stillCount = 0;
+  timer = setInterval(onTick, CAM.tick);
+}
+function stopCamera() {
+  if (timer) clearInterval(timer);
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = timer = null;
+  $("stage").hidden = true;
+  for (const b of ["camShot", "camBackground"]) $(b).disabled = true;
+  $("camStart").textContent = "Bật camera";
+}
+$("camStart").addEventListener("click", () => stream ? stopCamera() : startCamera());
+$("camShot").addEventListener("click", () => { lastInspected = signature(); capture("camera"); });
+$("camBackground").addEventListener("click", () => { background = signature(); $("status").className = "note"; $("status").textContent = "Đã ghi nền trống."; });
+function setTab(camera) {
+  $("tabCamera").classList.toggle("on", camera); $("tabFile").classList.toggle("on", !camera);
+  $("cameraPanel").hidden = !camera; $("fileField").hidden = camera; $("run").hidden = camera;
+  if (!camera) stopCamera();
+}
+$("tabCamera").addEventListener("click", () => setTab(true));
+$("tabFile").addEventListener("click", () => setTab(false));
 
 $("confirm").addEventListener("click", async event => {
   const verdict = event.target.dataset.verdict;
@@ -170,7 +295,11 @@ $("confirm").addEventListener("click", async event => {
   const codes = [...model.known_colours, model.unknown_colour];
   $("colour").innerHTML = '<option value="">— chọn —</option>' + codes.map(c =>
     `<option value="${c}">${COLOURS[c] || c}${registered.has(c) ? "" : " (chưa đăng ký)"}</option>`).join("");
-  const id = new URLSearchParams(location.search).get("id");
+  const params = new URLSearchParams(location.search);
+  if (params.get("colour")) $("colour").value = params.get("colour");
+  if (params.get("operator")) $("operator").value = params.get("operator");
+  if (params.get("camera") === "1") startCamera();
+  const id = params.get("id");
   if (id) { try { show(await api("/api/inspections/" + id)); } catch (error) { $("status").textContent = "Lỗi: " + error.message; } }
   await loadLog();
 })();

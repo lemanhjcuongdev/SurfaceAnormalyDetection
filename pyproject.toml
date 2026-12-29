@@ -36,3 +36,11 @@ torchvision = { index = "pytorch-cu124" }
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<9",
+]

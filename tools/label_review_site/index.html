@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Đánh giá ảnh bề mặt</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<section id="intro" hidden>
+  <h1>Đánh giá ảnh bề mặt sản phẩm</h1>
+  <p class="lead">Cảm ơn bạn đã giúp. Bạn sẽ xem từng ảnh chụp một vùng bề mặt sản phẩm và cho biết
+  bề mặt <b>tốt</b> hay <b>có lỗi</b>. Không có đáp án đúng sai để “đoán”; hãy chấm đúng như mắt bạn thấy.</p>
+
+  <div class="card">
+    <h2>Cách làm</h2>
+    <ol>
+      <li><b>Phần A</b> (bắt buộc): khoảng 80 ảnh, mất khoảng 30–40 phút. <b>Phần B</b> (không bắt buộc): các ảnh còn lại, làm nếu bạn còn thời gian.</li>
+      <li>Làm <b>một mình</b>, không bàn với người khác, không hỏi người chụp ảnh.</li>
+      <li>Mỗi ảnh: <b>phóng to</b> (chụm hai ngón tay hoặc bấm nút “Phóng to”), xem kỹ cả bốn góc và các mép ảnh.</li>
+      <li>Câu trả lời tự lưu trên máy này. Bạn có thể nghỉ, đóng trang rồi mở lại đúng đường link này trên <b>cùng thiết bị, cùng trình duyệt</b> để làm tiếp.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Tiêu chí</h2>
+    <p>Ảnh đã được cắt sẵn đúng vùng cần kiểm tra: chỉ đánh giá những gì nằm trong ảnh.</p>
+    <p><b>Có lỗi</b> khi trên bề mặt có ít nhất một khuyết tật mà người kiểm tra ngoại quan sẽ không cho qua, ví dụ:</p>
+    <ul>
+      <li><b>Vết xước</b>: đường mảnh, sáng hoặc tối, làm đứt hoặc mòn lớp bề mặt;</li>
+      <li><b>Vết bẩn hoặc đốm</b>: chấm, mảng màu lạ, vết dính, vết loang không thuộc thiết kế;</li>
+      <li><b>Vết viết, vẽ</b>: nét bút, mực, chữ viết tay;</li>
+      <li><b>Lỗi khác</b>: móp, lõm, bong tróc… (ghi rõ ở ô ghi chú).</li>
+    </ul>
+    <p><b>Tốt</b> khi bề mặt không có khuyết tật như trên. Những thứ sau <b>không</b> tính là lỗi: chi tiết thiết kế có sẵn
+    (khe, lỗ, gờ, mép, tem nhãn), vân tự nhiên của vật liệu, ánh đèn phản chiếu, vùng sáng tối do chiếu sáng.</p>
+    <p>Nếu thấy một dấu hiệu rất nhỏ mà vẫn phân vân, hãy chọn theo cảm nhận của bạn và đặt <b>mức chắc chắn 1</b>.
+    Chọn <b>“Không xem được”</b> chỉ khi ảnh quá mờ, quá tối hoặc quá sáng để đánh giá.</p>
+    <p><b>Mức chắc chắn:</b> 1 = phân vân; 2 = khá chắc; 3 = rất chắc.</p>
+    <p>Nếu ảnh có lỗi, hãy <b>chạm vào chỗ lỗi</b> trên ảnh (không bắt buộc, chạm lại để đổi chỗ).</p>
+  </div>
+
+  <div class="card">
+    <h2>Ảnh ví dụ (không chấm)</h2>
+    <p>Ba ảnh có lỗi, viền đỏ khoanh vùng lỗi. Ảnh khi chấm sẽ <b>không</b> có viền.</p>
+    <div id="examples" class="examples"></div>
+  </div>
+
+  <div class="card">
+    <h2>Thông tin người đánh giá</h2>
+    <label>Họ tên hoặc biệt danh <input id="raterName" autocomplete="name" maxlength="60" placeholder="Ví dụ: Nguyễn Văn A"></label>
+    <label>Kinh nghiệm kiểm tra ngoại quan
+      <select id="raterExp">
+        <option value="">— chọn —</option>
+        <option value="qc">Làm kiểm tra chất lượng (QC) chuyên nghiệp</option>
+        <option value="co_kinh_nghiem">Có kinh nghiệm kiểm tra sản phẩm nhưng không phải QC</option>
+        <option value="khong_chuyen">Không chuyên</option>
+      </select>
+    </label>
+    <button id="startBtn" class="primary">Bắt đầu phần A</button>
+    <p class="note" id="introNote"></p>
+  </div>
+</section>
+
+<section id="rate" hidden>
+  <div class="topbar">
+    <div><b id="partLabel">Phần A</b> · ảnh <span id="pos"></span></div>
+    <div class="progress"><div id="bar"></div></div>
+  </div>
+  <div id="viewer" class="viewer">
+    <div id="imgWrap" class="imgwrap">
+      <img id="photo" alt="Ảnh bề mặt cần đánh giá">
+      <div id="marker" class="marker" hidden></div>
+    </div>
+  </div>
+  <div class="tools">
+    <button id="zoomBtn" type="button">Phóng to</button>
+    <button id="clearMark" type="button">Xóa điểm đánh dấu</button>
+    <span class="note" id="loadNote"></span>
+  </div>
+
+  <div class="form">
+    <div class="choices" role="radiogroup" aria-label="Kết luận">
+      <button type="button" class="choice" data-label="OK">Tốt</button>
+      <button type="button" class="choice" data-label="NG">Có lỗi</button>
+      <button type="button" class="choice small" data-label="UNSURE_IMAGE">Không xem được</button>
+    </div>
+    <fieldset id="typeBox" hidden>
+      <legend>Loại lỗi (chọn một hoặc nhiều)</legend>
+      <label><input type="checkbox" value="xuoc"> Vết xước</label>
+      <label><input type="checkbox" value="ban_dom"> Vết bẩn hoặc đốm</label>
+      <label><input type="checkbox" value="viet_ve"> Vết viết, vẽ</label>
+      <label><input type="checkbox" value="khac"> Lỗi khác</label>
+    </fieldset>
+    <fieldset id="certBox">
+      <legend>Mức chắc chắn</legend>
+      <div class="choices">
+        <button type="button" class="cert" data-cert="1">1 · Phân vân</button>
+        <button type="button" class="cert" data-cert="2">2 · Khá chắc</button>
+        <button type="button" class="cert" data-cert="3">3 · Rất chắc</button>
+      </div>
+    </fieldset>
+    <label>Ghi chú (không bắt buộc) <input id="note" maxlength="300"></label>
+    <p class="warn" id="formWarn"></p>
+    <div class="nav">
+      <button id="prevBtn" type="button">← Ảnh trước</button>
+      <button id="saveBtn" type="button" class="primary">Lưu và sang ảnh tiếp →</button>
+    </div>
+    <p class="note"><a href="#" id="jumpBtn">Đến ảnh chưa làm</a> · <a href="#" id="toIntro">Xem lại tiêu chí</a></p>
+  </div>
+</section>
+
+<section id="done" hidden>
+  <h1 id="doneTitle">Đã xong phần A</h1>
+  <p id="doneText"></p>
+  <p id="sendStatus" class="note"></p>
+  <div class="stack">
+    <button id="moreBtn" class="primary">Làm tiếp phần B (không bắt buộc)</button>
+    <button id="resendBtn">Gửi lại toàn bộ câu trả lời</button>
+    <button id="csvBtn">Tải kết quả (tệp CSV)</button>
+    <button id="copyBtn">Sao chép kết quả để dán vào Zalo hoặc email</button>
+    <button id="reviewBtn">Xem lại các ảnh đã chấm</button>
+  </div>
+  <p class="note">Nếu dòng trạng thái ở trên báo chưa gửi được, hãy bấm “Tải kết quả” và gửi tệp cho người đã nhờ bạn.</p>
+</section>
+
+<footer>
+  <p class="note"><span id="footStatus"></span> · <a href="#" id="resetBtn">Đổi người đánh giá trên máy này</a></p>
+</footer>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

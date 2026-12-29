@@ -45,8 +45,8 @@ class FailureCaseTests(unittest.TestCase):
         ]
         cases = fig.select_failure_cases(records)
         self.assertEqual([i for _, i in cases], ["n1", "n2", "n3", "n4", "o2", "o1"])
-        self.assertEqual([r for r, _ in cases[:2]], ["NG bỏ lỡ, điểm thấp nhất so với vạch"] * 2)
-        self.assertEqual(cases[4][0], "OK cảnh báo giả, vượt vạch xa nhất")
+        self.assertEqual([r for r, _ in cases[:2]], ["NG bỏ sót, điểm thấp nhất so với ngưỡng"] * 2)
+        self.assertEqual(cases[4][0], "OK cảnh báo giả, tỷ số điểm trên ngưỡng cao nhất")
 
 
 if __name__ == "__main__":

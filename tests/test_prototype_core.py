@@ -56,6 +56,15 @@ class DecisionTests(unittest.TestCase):
     def test_top_k_mean(self) -> None:
         self.assertAlmostEqual(core.top_k_mean(np.asarray([[1.0, 5.0], [3.0, 4.0]]), 2), 4.5)
 
+    def test_image_score_matches_the_experiment_code(self) -> None:
+        from run_internal_cv_v5 import aggregate
+
+        grid = np.random.default_rng(3).normal(size=(42, 64)) ** 2
+        for how in ("max", "top10", "top30", "p99", "p95"):
+            self.assertEqual(core.image_score(grid, how), aggregate(grid, how))
+        with self.assertRaises(ValueError):
+            core.image_score(grid, "median")
+
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:

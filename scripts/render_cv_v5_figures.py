@@ -21,17 +21,18 @@ for extra in (ROOT / "src", ROOT / "scripts"):
 import numpy as np
 import yaml
 
-# Defect types confirmed by the researcher in the 15/11 label review (D-163) for images that have no mask
-# and therefore no defect_type in the localization table.
+# Defect types confirmed in the 15/11 (D-163) and 06/12 (D-234) reviews for images
+# that have no mask and therefore no defect_type in the localization table.
 REVIEWED_TYPES = {
     "S04-G007": "xuoc", "S04-G015": "vet_ban_dom", "S04-G023": "vet_ban_dom", "S04-G025": "xuoc",
     "S04-G031": "vet_ban_dom", "S04-G036": "vet_ban_dom", "S06-20261016_191748": "vet_ban_dom",
     "S06-20261016_192525": "vet_ban_dom", "S06-20261016_192649": "vet_ban_dom",
     "S07-20261023_195847": "xuoc", "S07-20261023_200233": "xuoc", "S07-20261023_200410": "xuoc",
     "S09-20261030_194657": "vet_ban_dom",
+    "S05-R003": "xuoc", "S05-R004": "xuoc", "S05-R008": "khong_thay_loi",
 }
 TYPE_LABELS = {"xuoc": "vết xước", "vet_ban_dom": "vết bẩn/đốm", "nhieu_loai": "nhiều loại lỗi",
-               "viet_ve": "vết viết vẽ", "chua_ghi": "chưa ghi loại"}
+               "viet_ve": "vết viết vẽ", "chua_ghi": "chưa ghi loại", "khong_thay_loi": "không thấy lỗi"}
 PANEL = (400, 262)  # width x height per panel, keeps the 512:336 aspect
 LABEL_W = 250
 GAP = 8
@@ -66,9 +67,9 @@ def select_failure_cases(records, n_low=2, n_near=2, n_fp=2):
     near = sorted(rest, key=lambda i: (abs(1.0 - ratio[i]), i))[:n_near]
     fps = sorted((r["image_id"] for r in records if r["label"] == "OK" and int(r["alert"])),
                  key=lambda i: (-ratio[i], i))[:n_fp]
-    return ([("NG bỏ lỡ, điểm thấp nhất so với vạch", i) for i in low]
-            + [("NG bỏ lỡ, sát vạch nhất", i) for i in near]
-            + [("OK cảnh báo giả, vượt vạch xa nhất", i) for i in fps])
+    return ([("NG bỏ sót, điểm thấp nhất so với ngưỡng", i) for i in low]
+            + [("NG bỏ sót, sát ngưỡng nhất", i) for i in near]
+            + [("OK cảnh báo giả, tỷ số điểm trên ngưỡng cao nhất", i) for i in fps])
 
 
 # --------------------------------------------------------------------------- drawing
@@ -169,6 +170,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--v5-run", type=Path, default=ROOT / "runs/internal_cv_v5/20261114-run01")
     parser.add_argument("--v4-run", type=Path, default=ROOT / "runs/internal_cv_v4/20261114-run01")
+    parser.add_argument("--grids-dir", type=Path, help="Directory with run*_test_grids_R512.npz (ids, grids); replaces --v4-run.")
     parser.add_argument("--localization", type=Path,
                         default=ROOT / "runs/internal_main_v2/20261107-localization01/localization_per_image.csv")
     parser.add_argument("--config", type=Path, default=ROOT / "configs/internal_cv_v4.yaml")
@@ -184,7 +186,13 @@ def main() -> None:
     metadata = {r["image_id"]: r for r in read_csv(ROOT / v3["metadata"])}
     hk4 = Path(metadata[next(iter(metadata))]["image_path"]).parents[2]
     v5 = {r["image_id"]: r for r in read_csv(args.v5_run / "per_image.csv")}
-    grids = np.load(args.v4_run / "patch_grids.npz")
+    if args.grids_dir:
+        grids = {}
+        for path in sorted(args.grids_dir.glob("run*_test_grids_R512.npz")):
+            z = np.load(path)
+            grids.update({str(i): g for i, g in zip(z["ids"], z["grids"])})
+    else:
+        grids = np.load(args.v4_run / "patch_grids.npz")
     reg_types = {r["image_id"]: r["defect_type"] for r in read_csv(args.localization) if r["variant"] == "B"}
 
     def view(image_id):
@@ -195,7 +203,7 @@ def main() -> None:
         kind = TYPE_LABELS[reg_types.get(image_id) or REVIEWED_TYPES.get(image_id, "chua_ghi")]
         lines = [] if first is None else [first]
         lines += [image_id, f"{v['session']} · {m['sample_id']} · {v['label']}", kind,
-                  f"điểm v5 {float(v['score']):.1f} / vạch {float(v['threshold']):.1f}",
+                  f"điểm {float(v['score']):.1f} / ngưỡng {float(v['threshold']):.1f}",
                   f"cảnh báo: {'có' if v['alert'] == '1' else 'không'}"]
         return lines
 

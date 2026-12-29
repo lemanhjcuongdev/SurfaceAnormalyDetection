@@ -1,0 +1,35 @@
+schema_version: "1.0"
+experiment_id: "internal_cv_core_efficientad"
+protocol: "D-193"
+protocol_locked_at: "2026-11-26"
+protocol_reference: "PROJECT_KNOWLEDGE D-193: EfficientAD-S (D-174, settings unchanged) on the core images without session S06. Not run yet: waits for the researcher's go-ahead (about 21 hours)."
+
+v3_config: "configs/internal_cv_core.yaml"
+v3_run: "runs/internal_cv_core/20261126-abcde01"
+secondary_quantile: 0.90
+
+variant:
+  F: {model: "EfficientAd", input: "roi", roi: [0, 0, 3000, 1957], image_threshold: "normal_only_q95_nearest_rank"}
+
+efficientad:                                         # unchanged from configs/internal_cv_v3_efficientad.yaml
+  model_size: "small"
+  teacher_out_channels: 384
+  padding: false
+  pad_maps: true
+  input_normalization: "none"
+  steps: 70000
+  lr: 0.0001
+  weight_decay: 0.00001
+  lr_decay_at_fraction: 0.95
+  lr_decay_gamma: 0.1
+  batch_size: 1
+  teacher_mean_std_split: "model"
+  map_quantiles_split: "calibration"
+  image_score: "max_of_anomaly_map"
+  seed: 42
+  teacher_weights_dir: "C:/Users/cuong/datasets/efficientad/efficientad_pretrained_weights"
+  imagenette_dir: "C:/Users/cuong/datasets/imagenette"
+
+primary_endpoint: "F on enrolled core test images: recall and FPR at the per-run q95 threshold, pooled over the five runs (cluster bootstrap CI)"
+secondary: ["all core test images", "q90 operating point", "within-run AUROC (D-193)", "F - D and F - E paired on within-run AUROC", "per session", "training seconds"]
+selection_policy: "One fixed configuration; nothing is chosen. Test labels are read only after all five runs have frozen their thresholds."

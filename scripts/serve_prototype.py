@@ -19,11 +19,11 @@ for extra in (ROOT / "src", ROOT / "scripts"):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
 
-from prototype_core import Store, make_handler, top_k_mean
+from prototype_core import Store, image_score, make_handler
 
 
-def load_scorer(model_dir: Path, description: dict):
-    """Real scorer: bytes -> EXIF rotation, ROI crop, resize, PatchCore patch grid, top-k image score."""
+def load_scorer(model_dir: Path, description: dict, device_name: str = "auto"):
+    """Real scorer: bytes -> EXIF rotation, ROI crop, resize, PatchCore patch grid, image score by the model's aggregation."""
     import torch
     from anomalib.models.image.patchcore.torch_model import PatchcoreModel
     from PIL import Image, ImageOps, UnidentifiedImageError
@@ -31,13 +31,13 @@ def load_scorer(model_dir: Path, description: dict):
     from explore_cv_v3_variants import score_image
     from run_internal_experiment import to_tensor
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device(("cuda" if torch.cuda.is_available() else "cpu") if device_name == "auto" else device_name)
     model = PatchcoreModel(backbone=description["backbone"], layers=description["layers"], pre_trained=True,
                            num_neighbors=description["num_neighbors"]).to(device)
     model.memory_bank = torch.load(model_dir / "memory_bank.pt", map_location=device)
     size = tuple(description["input_size"])
     x, y, w, h = description["roi"]
-    top_k = description["top_k"]
+    aggregation = description["aggregation"]
 
     def scorer(body: bytes) -> dict:
         started = time.perf_counter()
@@ -53,7 +53,7 @@ def load_scorer(model_dir: Path, description: dict):
         if device.type == "cuda":
             torch.cuda.synchronize()
         scored = time.perf_counter()
-        return {"score": top_k_mean(grid, top_k), "grid": grid, "view": view.resize((size[1], size[0])),
+        return {"score": image_score(grid, aggregation), "grid": grid, "view": view.resize((size[1], size[0])),
                 "timings": {"decode_preprocess_ms": (prepared - started) * 1000.0, "inference_ms": (scored - prepared) * 1000.0}}
 
     return scorer, str(device)
@@ -65,10 +65,11 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, required=True, help="SQLite log and result images (kept local)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     args = parser.parse_args()
 
     description = json.loads((args.model_dir / "model.json").read_text(encoding="utf-8"))
-    scorer, device = load_scorer(args.model_dir, description)
+    scorer, device = load_scorer(args.model_dir, description, args.device)
     description["device"] = device
     store = Store(args.data_dir / "inspections.sqlite")
     handler = make_handler(scorer, store, description, args.data_dir / "files", ROOT / "scripts" / "prototype_static")

@@ -1,0 +1,29 @@
+schema_version: "1.0"
+experiment_id: "internal_cv_core_nested"
+protocol: "D-193"
+protocol_locked_at: "2026-11-26"
+protocol_reference: "PROJECT_KNOWLEDGE D-193: nested selection of D-158 applied unchanged to the core images (session S06 kept out of model, calibration, inner development and test)"
+nature: "The candidate list was informed by the exploration D-154/D-155, which included session S06; the choice among candidates is made per run without the test fold. The protocol was set after the all-data results and their split by session had been seen."
+
+v3_config: "configs/internal_cv_core.yaml"
+v3_run: "runs/internal_cv_core/20261126-abcde01"
+
+model: {backbone: "wide_resnet50_2", layers: ["layer2", "layer3"], coreset_sampling_ratio: 0.10, num_neighbors: 9}
+candidates:
+  input_sizes: {R256: [256, 256], R512: [336, 512]}
+  aggregations: ["max", "top10", "top30", "p99", "p95"]
+  threshold_modes: ["run"]
+  min_colour_images: 5
+  order: "input sizes, then aggregations, then modes, in the order listed; earlier = simpler"
+threshold_rule: {quantile: 0.95, method: "nearest_rank"}
+secondary_quantile: 0.90
+
+inner_development:
+  ok: "calibration images of the run (OK, enrolled colour); thresholds are frozen on them"
+  ng: "NG images of the model and calibration folds whose colour is enrolled, never the test fold"
+selection: "per run, the candidate with the highest inner recall at its frozen threshold; ties: higher inner AUROC (inner NG vs calibration OK), then the earlier candidate in the order"
+inner_false_alarm_estimate: "leave-one-sample-out on the calibration images; reported, not used for selection"
+
+primary_endpoint: "see D-193"
+secondary: ["see D-193"]
+selection_policy: "Test labels are read only after all runs have chosen their setting and frozen their thresholds."

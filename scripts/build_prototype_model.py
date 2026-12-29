@@ -1,7 +1,7 @@
 """Build the frozen model of the on-premise prototype (D-169): run 0 of protocol v5, nothing re-chosen.
 
-PatchCore at 336 x 512 on the OK images of the three model folds of run 0, image score = mean of the 30 highest
-patch cells (the setting the nested selection chose for run 0), thresholds q95/q90 from the calibration fold.
+PatchCore at 336 x 512 on the OK images of the three model folds of run 0. The selected run supplies the
+patch-score aggregation. The OK images of its calibration fold supply q95 and q90.
 Reproduction gate: calibration scores and thresholds must match the saved v5 run (relative deviation <= 0.1%).
 """
 
@@ -22,9 +22,9 @@ import numpy as np
 import yaml
 
 from iad_w1.normal_calibration import upper_empirical_quantile
-from prototype_core import top_k_mean
+from prototype_core import image_score
 
-RUN, SIZE_NAME, TOP_K = 0, "R512", 30
+RUN, SIZE_NAME = 0, "R512"
 
 
 def main() -> None:
@@ -79,6 +79,10 @@ def main() -> None:
     model_colours = sorted({colour_of[i] for i in model_ids})
     cal_ids = [i for i in in_folds([cal_f]) if metadata[i]["label"] == "OK"
                and metadata[i]["capture_session"] != S06 and colour_of[i] in model_colours]
+    chosen = next(r for r in read_csv(args.v5_run / "runs.csv") if int(r["run"]) == RUN)
+    if chosen["chosen_input_size"] != SIZE_NAME:
+        raise SystemExit(f"Run {RUN} chose {chosen['chosen_input_size']}; the prototype serves {SIZE_NAME} only.")
+    aggregation = chosen["chosen_aggregation"]
     saved = np.load(args.v5_run / f"run{RUN}_scores.npz")
     if list(saved["cal_ids"]) != cal_ids:
         raise SystemExit("Calibration images differ from the v5 run.")
@@ -92,8 +96,8 @@ def main() -> None:
     info = build_memory_bank(model, [tensor(i) for i in model_ids], params["coreset_sampling_ratio"], device)
     fit_seconds = (datetime.now(timezone.utc) - started).total_seconds()
     grids = [score_image(model, tensor(i), device)[2] for i in cal_ids]
-    cal_scores = np.asarray([top_k_mean(g, TOP_K) for g in grids])
-    reference = np.asarray(saved[f"{SIZE_NAME}_top{TOP_K}_cal"], dtype=np.float64)
+    cal_scores = np.asarray([image_score(g, aggregation) for g in grids])
+    reference = np.asarray(saved[f"{SIZE_NAME}_{aggregation}_cal"], dtype=np.float64)
     deviation = float(np.max(np.abs(cal_scores - reference) / np.abs(reference)))
     q95, q90 = float(upper_empirical_quantile(cal_scores, q)), float(upper_empirical_quantile(cal_scores, q2))
     ref95, ref90 = float(upper_empirical_quantile(reference, q)), float(upper_empirical_quantile(reference, q2))
@@ -107,11 +111,11 @@ def main() -> None:
     torch.save(model.memory_bank.cpu(), args.out_dir / "memory_bank.pt")
     known = sorted({registry[i]["color_finish"] for i in ids if metadata[i]["label"] == "OK"})
     description = {
-        "model_id": f"v5-run{RUN}-{SIZE_NAME}-top{TOP_K}-{sha256_file(args.out_dir / 'memory_bank.pt')[:8]}",
+        "model_id": f"run{RUN}-{SIZE_NAME}-{aggregation}-{sha256_file(args.out_dir / 'memory_bank.pt')[:8]}",
         "protocol": "D-169", "source_run": str(args.v5_run), "run": RUN, "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "backbone": params["backbone"], "layers": params["layers"], "num_neighbors": params["num_neighbors"],
         "coreset_sampling_ratio": params["coreset_sampling_ratio"], "seed": seed, "roi": roi, "input_size": list(size),
-        "aggregation": f"top{TOP_K}", "top_k": TOP_K, "thresholds": {"q95": q95, "q90": q90},
+        "aggregation": aggregation, "thresholds": {"q95": q95, "q90": q90},
         "registered_colours": model_colours, "known_colours": known, "unknown_colour": unknown,
         "model_images": len(model_ids), "calibration_images": len(cal_ids), "memory_bank": info["memory_bank"],
         "colour_scale": [float(min(g.min() for g in grids)), q95], "calibration_scores": [float(v) for v in cal_scores],

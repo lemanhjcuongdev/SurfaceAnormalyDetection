@@ -48,6 +48,18 @@ def top_k_mean(grid: np.ndarray, k: int) -> float:
     return float(flat[:k].mean())
 
 
+def image_score(grid: np.ndarray, aggregation: str) -> float:
+    """Image score from the patch-score grid: "max", the mean of the k highest cells ("topK") or a percentile ("pQ")."""
+    flat = np.sort(np.asarray(grid, dtype=np.float64).ravel())[::-1]
+    if aggregation == "max":
+        return float(flat[0])
+    if aggregation.startswith("top"):
+        return float(flat[: int(aggregation[3:])].mean())
+    if aggregation.startswith("p"):
+        return float(np.percentile(flat, float(aggregation[1:])))
+    raise ValueError(aggregation)
+
+
 def percentile(values: list[float], q: float) -> float:
     return float(np.percentile(np.asarray(values, dtype=np.float64), q)) if values else float("nan")
 

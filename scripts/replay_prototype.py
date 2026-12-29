@@ -45,15 +45,18 @@ def main() -> None:
     parser.add_argument("--v5-run", type=Path, default=ROOT / "runs" / "internal_cv_v5" / "20261114-run01")
     parser.add_argument("--metadata", type=Path, default=ROOT / "data" / "manifests" / "internal_v2" / "metadata.csv")
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--max-relative-deviation", type=float, default=1e-3,
+                        help="Score gate against the v5 run; 1e-2 for CPU as in D-129/D-173.")
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args()
 
     metadata = {r["image_id"]: r for r in csv.DictReader(args.metadata.open(encoding="utf-8"))}
     rows = [r for r in csv.DictReader((args.v5_run / "per_image.csv").open(encoding="utf-8")) if int(r["run"]) == RUN]
     saved = np.load(args.v5_run / f"run{RUN}_scores.npz")
-    reference = dict(zip(list(saved["test_ids"]), np.asarray(saved["R512_top30_test"], dtype=np.float64)))
     model = json.loads(urllib.request.urlopen(f"{args.base_url}/api/model", timeout=30).read().decode("utf-8"))
-    assert all(r["input_size"] == "R512" and r["aggregation"] == "top30" for r in rows), "run 0 setting changed"
+    aggregation = model["aggregation"]
+    assert all(r["input_size"] == "R512" and r["aggregation"] == aggregation for r in rows), "run 0 setting differs from the served model"
+    reference = dict(zip(list(saved["test_ids"]), np.asarray(saved[f"R512_{aggregation}_test"], dtype=np.float64)))
     if args.out_dir.exists() and any(args.out_dir.iterdir()):
         raise FileExistsError(f"Output directory must be empty: {args.out_dir}")
     args.out_dir.mkdir(parents=True)
@@ -89,7 +92,7 @@ def main() -> None:
     stages = ["decode_preprocess_ms", "inference_ms", "render_save_ms", "server_total_with_log_ms", "client_roundtrip_ms"]
     summary = {
         "protocol": "D-169", "model_id": model["model_id"], "thresholds": model["thresholds"], "device": model.get("device"),
-        "images": len(out), "request_errors": errors, "warmup_requests": args.warmup,
+        "max_relative_deviation_allowed": args.max_relative_deviation, "images": len(out), "request_errors": errors, "warmup_requests": args.warmup,
         "max_relative_deviation": max(o["relative_deviation"] for o in out),
         "decisions_identical_to_v5": all(o["alert_q95"] == o["v5_alert"] for o in out),
         "registered_matches_enrolled": all(bool(o["registered"]) == (o["enrolled"] == "True") for o in out),
@@ -99,7 +102,7 @@ def main() -> None:
         "not_enrolled": {"images": len(out) - len(enrolled), "manual": sum(1 for o in out if o["decision"] == "manual")},
         "latency_ms": {s: {"p50": percentile([o[s] for o in out], 50), "p95": percentile([o[s] for o in out], 95)} for s in stages},
     }
-    summary["gate"] = bool(errors == 0 and summary["max_relative_deviation"] <= 1e-3 and summary["decisions_identical_to_v5"]
+    summary["gate"] = bool(errors == 0 and summary["max_relative_deviation"] <= args.max_relative_deviation and summary["decisions_identical_to_v5"]
                            and summary["registered_matches_enrolled"])
     (args.out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

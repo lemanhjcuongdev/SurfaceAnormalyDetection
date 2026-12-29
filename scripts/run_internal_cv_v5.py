@@ -128,7 +128,7 @@ def main() -> None:
     metadata = {r["image_id"]: r for r in read_csv(meta_path)}
     registry = registry_rows(reg_path)
     ids = sorted(metadata)
-    if Counter(metadata[i]["label"] for i in ids) != Counter({"OK": 191, "NG": 61}):
+    if Counter(metadata[i]["label"] for i in ids) != Counter(v3.get("expected_labels", {"OK": 191, "NG": 61})):
         raise SystemExit("Unexpected label counts.")
     ok_colours: dict[str, list[str]] = {}
     for i in ids:
